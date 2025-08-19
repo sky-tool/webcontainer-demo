@@ -93,29 +93,6 @@ async function startDevServer() {
         try {
             // 先尝试使用 npx vite
             const serverProcess = await webcontainerInstance.spawn('npx', ['vite', '--host']);
-            
-            // 监听服务器启动
-            // if (serverProcess.stdout) {
-            //     serverProcess.stdout.pipeTo(new WritableStream({
-            //         write(data) {
-            //             console.log('服务器输出:', data);
-            //             // 检查服务器是否已启动
-            //             if (data.includes('Local:') && data.includes('http')) {
-            //                 updateStatus('开发服务器已启动，正在加载预览...');
-            //                 loadPreview();
-            //             }
-            //         }
-            //     }));
-            // }
-            
-            // 设置超时作为备用方案
-            // setTimeout(() => {
-            //     if (iframe.src === 'about:blank' || !iframe.src) {
-            //         updateStatus('开发服务器已启动，正在加载预览...');
-            //         loadPreview();
-            //     }
-            // }, 5000);
-            
             console.log('Vite 开发服务器启动中...');
         } catch (spawnError) {
             console.error('启动服务器时出错:', spawnError);
