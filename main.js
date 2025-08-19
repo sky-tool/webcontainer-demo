@@ -32,9 +32,6 @@ async function init() {
         // 启动开发服务器
         await startDevServer();
         
-        // 设置文件监听
-        await setupFileWatchers();
-        
         updateStatus('WebContainer 已准备就绪，文件监听已启动');
     } catch (error) {
         console.error('初始化失败:', error);
@@ -46,8 +43,8 @@ async function init() {
 async function writeFilesToWebContainer() {
     try {
         // 读取本地文件内容
-        const indexHtmlContent = await fetch('./index.html').then(res => res.text());
-        const styleCssContent = await fetch('./style.css').then(res => res.text());
+        const indexHtmlContent = await fetch('./demo/index.html').then(res => res.text());
+        const styleCssContent = await fetch('./demo/style.css').then(res => res.text());
         
         // 写入 WebContainer
         await webcontainerInstance.fs.writeFile('/index.html', indexHtmlContent);
@@ -96,8 +93,6 @@ async function startDevServer() {
             console.log('Vite 开发服务器启动中...');
         } catch (spawnError) {
             console.error('启动服务器时出错:', spawnError);
-            // // 尝试备用方案
-            // await startFallbackServer();
         }
     } catch (error) {
         console.error('启动开发服务器失败:', error);
@@ -131,56 +126,6 @@ async function loadPreview(serverUrl) {
     }
 }
 
-// 设置文件监听
-async function setupFileWatchers() {
-    try {
-        // 监听 index.html 文件变化
-        const indexHtmlWatcher = await webcontainerInstance.fs.watch('/index.html', { persistent: true });
-        indexHtmlWatcher.on('change', (event) => {
-            console.log('index.html 已更改');
-            handleFileChange();
-        });
-        
-        // 监听 style.css 文件变化
-        const styleCssWatcher = await webcontainerInstance.fs.watch('/style.css', { persistent: true });
-        styleCssWatcher.on('change', (event) => {
-            console.log('style.css 已更改');
-            handleFileChange();
-        });
-        
-        console.log('文件监听已设置');
-    } catch (error) {
-        console.error('设置文件监听失败:', error);
-        updateStatus(`设置文件监听失败: ${error.message}`);
-    }
-}
-
-// 处理文件变化
-async function handleFileChange() {
-    try {
-        updateStatus('检测到文件变化，正在更新 WebContainer 中的文件...');
-        
-        // 读取本地文件内容
-        const indexHtmlContent = await fetch('./index.html').then(res => res.text());
-        const styleCssContent = await fetch('./style.css').then(res => res.text());
-        
-        // 更新 WebContainer 中的文件
-        await webcontainerInstance.fs.writeFile('/index.html', indexHtmlContent);
-        await webcontainerInstance.fs.writeFile('/style.css', styleCssContent);
-        
-        // 刷新 iframe
-        updateStatus('正在刷新预览...');
-        iframe.src = iframe.src; // 重新加载 iframe
-        
-        // 添加延迟以确保文件已更新
-        setTimeout(() => {
-            updateStatus('预览已更新，继续监听文件变化...');
-        }, 1000);
-    } catch (error) {
-        console.error('处理文件变化失败:', error);
-        updateStatus(`处理文件变化失败: ${error.message}`);
-    }
-}
 
 // 更新状态文本
 function updateStatus(message) {
