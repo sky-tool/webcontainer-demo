@@ -4,6 +4,7 @@ import { WebContainer } from '@webcontainer/api';
 let webcontainerInstance;
 let iframe;
 let statusElement;
+let currentPreviewUrl; // 存储从 server-ready 事件获取的 URL
 
 // 初始化函数
 async function init() {
@@ -17,7 +18,11 @@ async function init() {
         
         // 初始化 WebContainer
         webcontainerInstance = await WebContainer.boot({ workdirName: 'projects', coep: 'credentialless' });
-
+        // 监听服务启动事件
+        webcontainerInstance.on('server-ready', (port, url) => {
+            console.log('webcontainerInstance.on ', url, port)
+            loadPreview(url)
+        })
         console.log('WebContainer 初始化成功');
         updateStatus('WebContainer 初始化成功，正在启动开发服务器...');
         
@@ -28,7 +33,7 @@ async function init() {
         await startDevServer();
         
         // 设置文件监听
-        setupFileWatchers();
+        await setupFileWatchers();
         
         updateStatus('WebContainer 已准备就绪，文件监听已启动');
     } catch (error) {
@@ -56,7 +61,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    host: true
+    host: "0.0.0.0"
   }
 });
         `;
@@ -90,32 +95,32 @@ async function startDevServer() {
             const serverProcess = await webcontainerInstance.spawn('npx', ['vite', '--host']);
             
             // 监听服务器启动
-            if (serverProcess.stdout) {
-                serverProcess.stdout.pipeTo(new WritableStream({
-                    write(data) {
-                        console.log('服务器输出:', data);
-                        // 检查服务器是否已启动
-                        if (data.includes('Local:') && data.includes('http')) {
-                            updateStatus('开发服务器已启动，正在加载预览...');
-                            loadPreview();
-                        }
-                    }
-                }));
-            }
+            // if (serverProcess.stdout) {
+            //     serverProcess.stdout.pipeTo(new WritableStream({
+            //         write(data) {
+            //             console.log('服务器输出:', data);
+            //             // 检查服务器是否已启动
+            //             if (data.includes('Local:') && data.includes('http')) {
+            //                 updateStatus('开发服务器已启动，正在加载预览...');
+            //                 loadPreview();
+            //             }
+            //         }
+            //     }));
+            // }
             
             // 设置超时作为备用方案
-            setTimeout(() => {
-                if (iframe.src === 'about:blank' || !iframe.src) {
-                    updateStatus('开发服务器已启动，正在加载预览...');
-                    loadPreview();
-                }
-            }, 5000);
+            // setTimeout(() => {
+            //     if (iframe.src === 'about:blank' || !iframe.src) {
+            //         updateStatus('开发服务器已启动，正在加载预览...');
+            //         loadPreview();
+            //     }
+            // }, 5000);
             
             console.log('Vite 开发服务器启动中...');
         } catch (spawnError) {
             console.error('启动服务器时出错:', spawnError);
-            // 尝试备用方案
-            await startFallbackServer();
+            // // 尝试备用方案
+            // await startFallbackServer();
         }
     } catch (error) {
         console.error('启动开发服务器失败:', error);
@@ -123,81 +128,26 @@ async function startDevServer() {
     }
 }
 
-// 备用服务器启动方案
-async function startFallbackServer() {
-    try {
-        updateStatus('正在尝试备用服务器...');
-        
-        // 创建一个简单的 HTTP 服务器
-        const serverCode = `
-const http = require('http');
-const fs = require('fs');
-const path = require('path');
-
-const server = http.createServer((req, res) => {
-    if (req.url === '/' || req.url === '/index.html') {
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end(fs.readFileSync('/index.html', 'utf8'));
-    } else if (req.url === '/style.css') {
-        res.writeHead(200, { 'Content-Type': 'text/css' });
-        res.end(fs.readFileSync('/style.css', 'utf8'));
-    } else {
-        res.writeHead(404);
-        res.end('Not Found');
-    }
-});
-
-server.listen(5173, '0.0.0.0', () => {
-    console.log('备用服务器已启动在 http://localhost:5173');
-});
-        `;
-        
-        await webcontainerInstance.fs.writeFile('/server.js', serverCode);
-        const serverProcess = await webcontainerInstance.spawn('node', ['server.js']);
-        
-        // 等待服务器启动
-        setTimeout(() => {
-            updateStatus('备用服务器已启动，正在加载预览...');
-            loadPreview();
-        }, 2000);
-        
-    } catch (error) {
-        console.error('启动备用服务器失败:', error);
-        throw error;
-    }
-}
 
 // 加载预览
-function loadPreview() {
+async function loadPreview(serverUrl) {
     try {
-        // 使用 WebContainer 的服务器 URL 而不是 localhost
-        const serverUrl = webcontainerInstance ? webcontainerInstance.getServerUrl() : null;
-        
+        // 只使用从 server-ready 事件传入的 URL
         if (serverUrl) {
+            // 存储 URL 到全局变量
+            currentPreviewUrl = serverUrl;
+            
+            // 设置 iframe 的 src
             iframe.src = serverUrl;
             console.log('使用 WebContainer 服务器 URL:', serverUrl);
+            
+            // 添加 iframe 加载完成事件监听
+            iframe.addEventListener('load', () => {
+                updateStatus('预览已加载，正在监听文件变化...');
+            });
         } else {
-            // 如果没有获取到服务器 URL，使用备用方案
-            iframe.src = 'http://localhost:5173/';
-            console.log('使用备用 localhost URL');
+            console.log('没有提供有效的服务器 URL');
         }
-        
-        // 添加 iframe 加载完成事件监听
-        iframe.addEventListener('load', () => {
-            updateStatus('预览已加载，正在监听文件变化...');
-        });
-        
-        // 添加 iframe 错误事件监听
-        iframe.addEventListener('error', () => {
-            updateStatus('预览加载失败，正在尝试备用方案...');
-            // 尝试使用 WebContainer 的内部 URL
-            setTimeout(() => {
-                iframe.src = 'about:blank';
-                iframe.contentDocument.open();
-                iframe.contentDocument.write('<h1>WebContainer 预览</h1><p>服务器正在运行，但无法直接访问。请查看控制台输出。</p>');
-                iframe.contentDocument.close();
-            }, 1000);
-        });
     } catch (error) {
         console.error('加载预览失败:', error);
         updateStatus(`加载预览失败: ${error.message}`);
@@ -205,18 +155,18 @@ function loadPreview() {
 }
 
 // 设置文件监听
-function setupFileWatchers() {
+async function setupFileWatchers() {
     try {
         // 监听 index.html 文件变化
-        const indexHtmlWatcher = webcontainerInstance.fs.watch('/index.html', { persistent: true });
-        indexHtmlWatcher.addEventListener('change', (event) => {
+        const indexHtmlWatcher = await webcontainerInstance.fs.watch('/index.html', { persistent: true });
+        indexHtmlWatcher.on('change', (event) => {
             console.log('index.html 已更改');
             handleFileChange();
         });
         
         // 监听 style.css 文件变化
-        const styleCssWatcher = webcontainerInstance.fs.watch('/style.css', { persistent: true });
-        styleCssWatcher.addEventListener('change', (event) => {
+        const styleCssWatcher = await webcontainerInstance.fs.watch('/style.css', { persistent: true });
+        styleCssWatcher.on('change', (event) => {
             console.log('style.css 已更改');
             handleFileChange();
         });
